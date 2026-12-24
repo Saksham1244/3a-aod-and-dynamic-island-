@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GlyphPulse 3a</string>
+    <string name="dream_name">GlyphPulse 3a AOD</string>
+    <string name="tile_glyph_battery">Glyph Battery</string>
+    <string name="notification_listener_label">GlyphPulse 3a AOD Notifications</string>
+    <string name="monitor_channel_name">GlyphPulse 3a Monitor</string>
+    <string name="monitor_channel_desc">Keeps Always-On Display screen-off detection and Glyph battery triggers ready</string>
+    <string name="widget_name">Phone (3a) + Bluetooth Battery</string>
+    <string name="widget_desc">Shows Nothing Phone (3a) charging speed, battery %, and all connected Bluetooth device batteries with quick Glyph pulse</string>
+</resources>
