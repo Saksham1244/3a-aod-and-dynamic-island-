@@ -34,6 +34,7 @@ import com.glyph3a.aod.data.ChargeLimitCap
 import com.glyph3a.aod.data.ChargePlanStatus
 import com.glyph3a.aod.data.ChargePlannerEngine
 import com.glyph3a.aod.data.NotificationRepository
+import com.glyph3a.aod.island.DynamicIslandAccessibilityService
 import com.glyph3a.aod.island.DynamicIslandOverlayManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -272,7 +273,8 @@ class GlyphMonitorService : Service(), SensorEventListener {
             isGlyphActive = app.glyphController.isGlyphActive.value,
             glyphLabel = app.glyphController.activeModeLabel.value,
             latestNotification = NotificationRepository.notifications.value.firstOrNull(),
-            hasOverlayPermission = Settings.canDrawOverlays(this),
+            hasOverlayPermission = Settings.canDrawOverlays(this) ||
+                DynamicIslandAccessibilityService.instance != null,
             isInteractive = powerManager.isInteractive,
             isKeyguardLocked = keyguardManager.isKeyguardLocked,
             isAodVisible = AodActivity.isAodVisible,

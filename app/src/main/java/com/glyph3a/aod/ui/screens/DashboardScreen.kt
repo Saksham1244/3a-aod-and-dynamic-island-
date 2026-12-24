@@ -86,12 +86,14 @@ fun DashboardScreen(
     activeModeLabel: String,
     deviceModelLabel: String,
     overlayGranted: Boolean,
+    islandAccessibilityGranted: Boolean,
     listenerGranted: Boolean,
     onPulseBattery: () -> Unit,
     onTurnOffGlyph: () -> Unit,
     onToggleContinuous: (Boolean) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onExpandDynamicIsland: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onSelectAodMode: (AodMode) -> Unit,
     onLaunchAodPreview: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
@@ -534,16 +536,33 @@ fun DashboardScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    if (!overlayGranted) {
+                    if (!overlayGranted && !islandAccessibilityGranted) {
                         OutlinedButton(
                             onClick = onOpenSetup,
                             border = BorderStroke(1.dp, NothingRed),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Grant Overlay Permission in Setup for Island", color = NothingWhite, fontSize = 12.sp)
+                            Text("Grant Overlay or Accessibility Permission for Island", color = NothingWhite, fontSize = 12.sp)
                         }
                     } else {
+                        if (!islandAccessibilityGranted) {
+                            OutlinedButton(
+                                onClick = onOpenAccessibilitySettings,
+                                border = BorderStroke(1.dp, Color(0xFFFF6B2B)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Wrap Around Selfie Camera (Enable Accessibility)", color = Color(0xFFFFB28B), fontSize = 12.sp)
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                        } else {
+                            StatusBadge(
+                                text = "ALIGNED ON SELFIE CAMERA CUTOUT",
+                                color = NothingGreen
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

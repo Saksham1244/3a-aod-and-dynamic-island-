@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
@@ -31,6 +32,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.Space
 import android.widget.TextView
 import com.glyph3a.aod.GlyphPulseApplication
 import com.glyph3a.aod.MainActivity
@@ -41,19 +43,29 @@ import com.glyph3a.aod.data.BatterySnapshot
 import com.glyph3a.aod.data.BluetoothDeviceBattery
 import com.glyph3a.aod.data.NotificationRepository
 import com.glyph3a.aod.glyph.FocusTimerState
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class DynamicIslandOverlayManager(
     private val context: Context,
     private val app: GlyphPulseApplication
 ) {
-    private val windowManager = context.getSystemService(WindowManager::class.java)
+    private val fallbackWindowManager = context.getSystemService(WindowManager::class.java)
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
 
     private var rootCard: LinearLayout? = null
     private var windowParams: WindowManager.LayoutParams? = null
+    private var activeWindowManager: WindowManager? = null
     private var attached = false
+    private var attachedAsAccessibility = false
+
+    private data class CutoutGeometry(
+        val topAlignedPx: Int,
+        val offsetFromCenterX: Int,
+        val holeSpacerPx: Int,
+        val collapsedHeightPx: Int,
+        val belowCutoutTopPx: Int
+    )
 
     // Latest reactive inputs
     private var latestSettings = AppSettings()
@@ -80,6 +92,8 @@ class DynamicIslandOverlayManager(
     private lateinit var collapsedRow: LinearLayout
     private lateinit var collapsedArtView: ImageView
     private lateinit var collapsedLeftText: TextView
+    private lateinit var collapsedHoleSpacer: Space
+    private lateinit var collapsedDividerDot: TextView
     private lateinit var collapsedRightText: TextView
 
     private lateinit var peekBox: LinearLayout
@@ -224,10 +238,16 @@ class DynamicIslandOverlayManager(
             return
         }
 
-        ensureAttached()
+        val wantAccessibility = DynamicIslandAccessibilityService.instance != null
+        if (attached && wantAccessibility != attachedAsAccessibility) {
+            detachWindow()
+        }
+
+        ensureAttached(wantAccessibility)
         val root = rootCard ?: return
         val params = windowParams ?: return
 
+        val geom = computeCutoutGeometry()
         val modeChanged = state.mode != currentRenderedMode
         if (modeChanged) {
             val transition = TransitionSet()
@@ -239,7 +259,8 @@ class DynamicIslandOverlayManager(
             currentRenderedMode = state.mode
         }
 
-        updateWindowLayoutForMode(state.mode, params, root)
+        applyCutoutSpacingForMode(attachedAsAccessibility, geom)
+        updateWindowLayoutForMode(state.mode, params, root, attachedAsAccessibility, geom)
         applyCardStyle(root, state)
 
         collapsedRow.visibility = if (state.mode == IslandMode.IDLE_PILL || state.mode == IslandMode.LIVE_PILL) {
@@ -367,20 +388,30 @@ class DynamicIslandOverlayManager(
         musicDurationView.text = DynamicIslandEngine.formatDurationMs(durMs)
     }
 
-    private fun ensureAttached() {
-        if (attached || windowManager == null) return
+    private fun ensureAttached(useAccessibility: Boolean) {
+        if (attached) return
+        val a11yService = if (useAccessibility) DynamicIslandAccessibilityService.instance else null
+        val targetWm = a11yService?.getSystemService(WindowManager::class.java) ?: fallbackWindowManager ?: return
+        val usingA11y = a11yService != null
+
+        val geom = computeCutoutGeometry()
         val root = rootCard ?: buildRootView().also { rootCard = it }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (usingA11y) {
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            } else {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            },
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = computeTopBelowCutoutPx()
+            x = if (usingA11y) geom.offsetFromCenterX else 0
+            y = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             } else {
@@ -392,27 +423,57 @@ class DynamicIslandOverlayManager(
         }
 
         runCatching {
-            windowManager.addView(root, params)
+            targetWm.addView(root, params)
             windowParams = params
+            activeWindowManager = targetWm
+            attachedAsAccessibility = usingA11y
             attached = true
         }.onFailure { err ->
-            Log.w(TAG, "Failed to attach Dynamic Island overlay: ${err.message}")
+            Log.w(TAG, "Failed to attach Dynamic Island overlay (a11y=$usingA11y): ${err.message}")
         }
     }
 
     private fun detachWindow() {
-        if (!attached || windowManager == null) return
+        val wm = activeWindowManager ?: fallbackWindowManager
+        if (!attached || wm == null) return
         rootCard?.let { view ->
-            runCatching { windowManager.removeViewImmediate(view) }
+            runCatching { wm.removeViewImmediate(view) }
         }
         attached = false
+        attachedAsAccessibility = false
+        activeWindowManager = null
         windowParams = null
+    }
+
+    private fun applyCutoutSpacingForMode(usingA11y: Boolean, geom: CutoutGeometry) {
+        if (usingA11y) {
+            collapsedHoleSpacer.visibility = View.VISIBLE
+            val lp = collapsedHoleSpacer.layoutParams
+            if (lp.width != geom.holeSpacerPx) {
+                lp.width = geom.holeSpacerPx
+                collapsedHoleSpacer.layoutParams = lp
+            }
+            collapsedDividerDot.visibility = View.GONE
+            collapsedRow.minimumHeight = geom.collapsedHeightPx
+            collapsedRow.setPadding(dp(12), dp(3), dp(12), dp(3))
+            peekBox.setPadding(dp(16), dp(36), dp(16), dp(12))
+            expandedBox.setPadding(dp(14), dp(38), dp(14), dp(14))
+        } else {
+            collapsedHoleSpacer.visibility = View.GONE
+            collapsedDividerDot.visibility = View.VISIBLE
+            collapsedRow.minimumHeight = dp(34)
+            collapsedRow.setPadding(dp(12), dp(5), dp(12), dp(5))
+            peekBox.setPadding(dp(16), dp(12), dp(16), dp(12))
+            expandedBox.setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
     }
 
     private fun updateWindowLayoutForMode(
         mode: IslandMode,
         params: WindowManager.LayoutParams,
-        root: LinearLayout
+        root: LinearLayout,
+        usingA11y: Boolean,
+        geom: CutoutGeometry
     ) {
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -420,45 +481,93 @@ class DynamicIslandOverlayManager(
 
         val targetWidth: Int
         val targetFlags: Int
+        val targetX: Int
         val targetY: Int
 
         when (mode) {
             IslandMode.EXPANDED -> {
                 targetWidth = dp(344)
                 targetFlags = baseFlags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-                targetY = computeTopBelowCutoutPx()
+                targetX = 0
+                targetY = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
             }
             IslandMode.NOTIF_PEEK -> {
                 targetWidth = dp(308)
                 targetFlags = baseFlags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-                targetY = computeTopBelowCutoutPx()
+                targetX = 0
+                targetY = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
             }
             else -> {
                 targetWidth = WindowManager.LayoutParams.WRAP_CONTENT
                 targetFlags = baseFlags
-                targetY = computeTopBelowCutoutPx()
+                targetX = if (usingA11y) geom.offsetFromCenterX else 0
+                targetY = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
             }
         }
 
-        if (params.width != targetWidth || params.flags != targetFlags || params.y != targetY) {
+        if (params.width != targetWidth || params.flags != targetFlags || params.x != targetX || params.y != targetY) {
             params.width = targetWidth
             params.flags = targetFlags
+            params.x = targetX
             params.y = targetY
             if (attached) {
-                runCatching { windowManager?.updateViewLayout(root, params) }
+                runCatching { activeWindowManager?.updateViewLayout(root, params) }
             }
         }
     }
 
-    private fun computeTopBelowCutoutPx(): Int {
-        val wm = windowManager ?: return dp(50)
-        val cutoutBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { wm.currentWindowMetrics.windowInsets.displayCutout?.boundingRectTop?.bottom }.getOrNull()
+    private fun computeCutoutGeometry(): CutoutGeometry {
+        val wm = activeWindowManager ?: fallbackWindowManager ?: return CutoutGeometry(
+            topAlignedPx = dp(10),
+            offsetFromCenterX = 0,
+            holeSpacerPx = dp(32),
+            collapsedHeightPx = dp(30),
+            belowCutoutTopPx = dp(50)
+        )
+
+        val metrics = wm.currentWindowMetrics
+        val screenWidth = metrics.bounds.width().coerceAtLeast(1080)
+        val cutout = metrics.windowInsets.displayCutout
+        val rectTop = cutout?.boundingRectTop
+
+        val pathBounds = RectF()
+        val hasPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val path = cutout?.cutoutPath
+            if (path != null) {
+                path.computeBounds(pathBounds, true)
+                pathBounds.width() > 2f && pathBounds.height() > 2f
+            } else {
+                false
+            }
         } else {
-            null
-        } ?: dp(48)
-        // Dock 2dp below the StatusBar/Cutout floor so 100% of touches hit our overlay instead of being swallowed by StatusBar
-        return (cutoutBottom + dp(2)).coerceAtLeast(dp(36))
+            false
+        }
+
+        val holeCenterX = if (hasPath) pathBounds.centerX() else (screenWidth / 2f)
+        val holeCenterY = if (hasPath) {
+            pathBounds.centerY()
+        } else if (rectTop != null && rectTop.height() > 0) {
+            (rectTop.top + rectTop.bottom) / 2f
+        } else {
+            dp(26).toFloat()
+        }
+        val holeW = if (hasPath) pathBounds.width() else dp(18).toFloat()
+        val holeH = if (hasPath) pathBounds.height() else dp(18).toFloat()
+
+        val collapsedH = (holeH + dp(12)).roundToInt().coerceIn(dp(28), dp(36))
+        val topAligned = (holeCenterY - collapsedH / 2f).roundToInt().coerceAtLeast(dp(4))
+        val offsetFromCenterX = (holeCenterX - screenWidth / 2f).roundToInt()
+        val holeSpacer = (holeW + dp(14)).roundToInt().coerceIn(dp(28), dp(48))
+        val cutoutBottom = rectTop?.bottom?.takeIf { it > 0 } ?: dp(48)
+        val belowCutoutTop = (cutoutBottom + dp(2)).coerceAtLeast(dp(40))
+
+        return CutoutGeometry(
+            topAlignedPx = topAligned,
+            offsetFromCenterX = offsetFromCenterX,
+            holeSpacerPx = holeSpacer,
+            collapsedHeightPx = collapsedH,
+            belowCutoutTopPx = belowCutoutTop
+        )
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -547,7 +656,12 @@ class DynamicIslandOverlayManager(
             ellipsize = TextUtils.TruncateAt.END
         }
 
-        val dividerDot = TextView(context).apply {
+        collapsedHoleSpacer = Space(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(20))
+            visibility = View.GONE
+        }
+
+        collapsedDividerDot = TextView(context).apply {
             text = " • "
             textSize = 11f
             typeface = Typeface.MONOSPACE
@@ -569,7 +683,8 @@ class DynamicIslandOverlayManager(
 
         collapsedRow.addView(collapsedArtView)
         collapsedRow.addView(collapsedLeftText)
-        collapsedRow.addView(dividerDot)
+        collapsedRow.addView(collapsedHoleSpacer)
+        collapsedRow.addView(collapsedDividerDot)
         collapsedRow.addView(collapsedRightText)
 
         // 2) Notification Peek Box

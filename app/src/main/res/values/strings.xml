@@ -8,4 +8,6 @@
     <string name="monitor_channel_desc">Keeps Always-On Display screen-off detection and Glyph battery triggers ready</string>
     <string name="widget_name">Phone (3a) + Bluetooth Battery</string>
     <string name="widget_desc">Shows Nothing Phone (3a) charging speed, battery %, and all connected Bluetooth device batteries with quick Glyph pulse</string>
+    <string name="accessibility_island_label">GlyphPulse 3a Selfie Camera Island</string>
+    <string name="accessibility_island_desc">Draws the clickable Dynamic Island capsule directly around the Phone (3a) selfie camera cutout. Reads zero screen content.</string>
 </resources>

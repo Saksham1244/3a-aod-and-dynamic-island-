@@ -25,7 +25,7 @@ Built in Kotlin & Jetpack Compose by **Saksham Bhushan Asthana**.
 - **Charging Telemetry:** Real-time wattage/current classification (`Charging Slowly`, `Fast Charging`, `Charging Rapidly`, `Superfast Charging >= 40W`).
 
 ### 3. Nothing Dynamic Island (`DynamicIslandOverlayManager`)
-- Lightweight floating pill docked cleanly below the top punch-hole cutout (`TYPE_APPLICATION_OVERLAY`), morphing into an interactive control hub on tap.
+- Uses `DisplayCutout.cutoutPath` to align directly around the Phone (3a) selfie punch-hole lens (`TYPE_ACCESSIBILITY_OVERLAY` with `canRetrieveWindowContent="false"`, plus an automatic `TYPE_APPLICATION_OVERLAY` fallback right below the cutout).
 - **Music Controls:** Live track metadata, album art, interactive progress seek bar, Previous / Play-Pause / Next (`MediaController` + `AudioManager` media-key fallback), player app launch, and Media Volume `-` / `+` / Mute.
 - **Quick Hardware Hub:** One-tap **Glyph %**, **36-LED Torch**, **25m Focus Timer**, **AOD Now**, **Bluetooth Buds Sync**, and **Notification Peek Banners** for incoming messages.
 - Automatically hides on the Lock Screen, during screen-off / custom AOD, and in Landscape mode.
@@ -64,7 +64,8 @@ Built in Kotlin & Jetpack Compose by **Saksham Bhushan Asthana**.
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 3. Grant runtime permissions in the **Setup** tab:
-   - Display over other apps (for AOD & Dynamic Island)
+   - Display over other apps (for AOD & fallback Dynamic Island)
+   - Selfie Camera Island Accessibility Service (optional — wraps the pill directly around the punch-hole above the status bar; reads zero screen content)
    - Notification Access (for Music controls & Main Messages filter)
    - Nearby Devices / Bluetooth (for BT & CMF/Nothing buds battery levels)
    - Battery Optimization Unrestricted (for background sensors & schedule accuracy)

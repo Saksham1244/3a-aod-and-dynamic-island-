@@ -74,6 +74,7 @@ fun SetupScreen(
     isPhone3aHardware: Boolean,
     deviceModelLabel: String,
     overlayGranted: Boolean,
+    islandAccessibilityGranted: Boolean,
     listenerGranted: Boolean,
     postNotifGranted: Boolean,
     bluetoothGranted: Boolean,
@@ -176,6 +177,33 @@ fun SetupScreen(
                         runCatching { context.startActivity(intent) }
                     }
                 )
+                PermissionRow(
+                    title = "Selfie Camera Island (Accessibility)",
+                    description = "Lets Dynamic Island wrap directly on the selfie cutout above StatusBar (reads zero content)",
+                    granted = islandAccessibilityGranted,
+                    onGrant = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                    }
+                )
+                if (!islandAccessibilityGranted) {
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            runCatching { context.startActivity(intent) }
+                        },
+                        border = BorderStroke(1.dp, NothingBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("If Greyed Out: App Info -> ⋮ -> Allow Restricted Settings", color = NothingMuted, fontSize = 11.sp)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 PermissionRow(
                     title = "Notification Access",
                     description = "Reads unread notifications, icons & media controls for AOD & Zone B",

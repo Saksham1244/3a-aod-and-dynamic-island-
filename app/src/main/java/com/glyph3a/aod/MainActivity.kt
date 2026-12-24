@@ -43,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.glyph3a.aod.aod.AodActivity
+import com.glyph3a.aod.island.DynamicIslandAccessibilityService
 import com.glyph3a.aod.service.GlyphMonitorService
 import com.glyph3a.aod.ui.MainViewModel
 import com.glyph3a.aod.ui.components.SplashOverlay
@@ -87,6 +88,9 @@ class MainActivity : ComponentActivity() {
             var showSplash by rememberSaveable { mutableStateOf(true) }
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
             var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+            var islandAccessibilityGranted by remember {
+                mutableStateOf(DynamicIslandAccessibilityService.isServiceEnabled(context))
+            }
             var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
             var batteryOptIgnored by remember { mutableStateOf(isBatteryOptimizationIgnored(context)) }
             var postNotifGranted by remember {
@@ -119,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         overlayGranted = Settings.canDrawOverlays(context)
+                        islandAccessibilityGranted = DynamicIslandAccessibilityService.isServiceEnabled(context)
                         listenerGranted = isNotificationListenerEnabled(context)
                         batteryOptIgnored = isBatteryOptimizationIgnored(context)
                         postNotifGranted = ContextCompat.checkSelfPermission(
@@ -193,6 +198,7 @@ class MainActivity : ComponentActivity() {
                                 activeModeLabel = activeModeLabel,
                                 deviceModelLabel = viewModel.deviceModelLabel,
                                 overlayGranted = overlayGranted,
+                                islandAccessibilityGranted = islandAccessibilityGranted,
                                 listenerGranted = listenerGranted,
                                 onPulseBattery = { viewModel.pulseBatteryNow() },
                                 onTurnOffGlyph = { viewModel.turnOffGlyph() },
@@ -204,6 +210,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onExpandDynamicIsland = {
                                     GlyphMonitorService.expandIsland(context)
+                                },
+                                onOpenAccessibilitySettings = {
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                    }
                                 },
                                 onSelectAodMode = { mode -> viewModel.setAodMode(mode) },
                                 onLaunchAodPreview = { AodActivity.launchPreview(context) },
@@ -260,6 +271,7 @@ class MainActivity : ComponentActivity() {
                                 isPhone3aHardware = viewModel.isPhone3aHardware,
                                 deviceModelLabel = viewModel.deviceModelLabel,
                                 overlayGranted = overlayGranted,
+                                islandAccessibilityGranted = islandAccessibilityGranted,
                                 listenerGranted = listenerGranted,
                                 postNotifGranted = postNotifGranted,
                                 bluetoothGranted = bluetoothGranted,
