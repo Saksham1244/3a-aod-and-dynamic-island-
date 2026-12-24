@@ -155,7 +155,7 @@ class DynamicIslandTest {
 
         assertEquals(IslandMode.LIVE_PILL, state.mode)
         assertEquals(IslandActivityType.FOCUS_TIMER, state.activityType)
-        assertEquals("⏱ 02:05", state.leftWingText)
+        assertEquals("02:05", state.leftWingText)
         assertEquals("FOCUS", state.rightWingText)
     }
 }

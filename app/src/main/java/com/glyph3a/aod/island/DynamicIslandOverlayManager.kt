@@ -90,6 +90,8 @@ class DynamicIslandOverlayManager(
 
     // View references
     private lateinit var collapsedRow: LinearLayout
+    private lateinit var collapsedLeftWing: LinearLayout
+    private lateinit var collapsedRightWing: LinearLayout
     private lateinit var collapsedArtView: ImageView
     private lateinit var collapsedLeftText: TextView
     private lateinit var collapsedHoleSpacer: Space
@@ -448,17 +450,45 @@ class DynamicIslandOverlayManager(
     private fun applyCutoutSpacingForMode(usingA11y: Boolean, geom: CutoutGeometry) {
         if (usingA11y) {
             collapsedHoleSpacer.visibility = View.VISIBLE
-            val lp = collapsedHoleSpacer.layoutParams
-            if (lp.width != geom.holeSpacerPx) {
-                lp.width = geom.holeSpacerPx
-                collapsedHoleSpacer.layoutParams = lp
+            val spacerLp = collapsedHoleSpacer.layoutParams
+            if (spacerLp.width != geom.holeSpacerPx) {
+                spacerLp.width = geom.holeSpacerPx
+                collapsedHoleSpacer.layoutParams = spacerLp
             }
+            val leftLp = collapsedLeftWing.layoutParams as LinearLayout.LayoutParams
+            leftLp.width = 0
+            leftLp.weight = 1f
+            collapsedLeftWing.layoutParams = leftLp
+
+            val rightLp = collapsedRightWing.layoutParams as LinearLayout.LayoutParams
+            rightLp.width = 0
+            rightLp.weight = 1f
+            collapsedRightWing.layoutParams = rightLp
+
             collapsedDividerDot.visibility = View.GONE
+            collapsedRow.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             collapsedRow.minimumHeight = geom.collapsedHeightPx
-            collapsedRow.setPadding(dp(12), dp(3), dp(12), dp(3))
+            collapsedRow.setPadding(dp(6), dp(2), dp(6), dp(2))
             peekBox.setPadding(dp(16), dp(36), dp(16), dp(12))
             expandedBox.setPadding(dp(14), dp(38), dp(14), dp(14))
         } else {
+            collapsedRow.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            val leftLp = collapsedLeftWing.layoutParams as LinearLayout.LayoutParams
+            leftLp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+            leftLp.weight = 0f
+            collapsedLeftWing.layoutParams = leftLp
+
+            val rightLp = collapsedRightWing.layoutParams as LinearLayout.LayoutParams
+            rightLp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+            rightLp.weight = 0f
+            collapsedRightWing.layoutParams = rightLp
+
             collapsedHoleSpacer.visibility = View.GONE
             collapsedDividerDot.visibility = View.VISIBLE
             collapsedRow.minimumHeight = dp(34)
@@ -498,7 +528,8 @@ class DynamicIslandOverlayManager(
                 targetY = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
             }
             else -> {
-                targetWidth = WindowManager.LayoutParams.WRAP_CONTENT
+                // Fixed symmetric width around selfie lens so left/right wings never push the camera gap off-center
+                targetWidth = if (usingA11y) dp(104) else WindowManager.LayoutParams.WRAP_CONTENT
                 targetFlags = baseFlags
                 targetX = if (usingA11y) geom.offsetFromCenterX else 0
                 targetY = if (usingA11y) geom.topAlignedPx else geom.belowCutoutTopPx
@@ -518,9 +549,9 @@ class DynamicIslandOverlayManager(
 
     private fun computeCutoutGeometry(): CutoutGeometry {
         val wm = activeWindowManager ?: fallbackWindowManager ?: return CutoutGeometry(
-            topAlignedPx = dp(10),
+            topAlignedPx = dp(11),
             offsetFromCenterX = 0,
-            holeSpacerPx = dp(32),
+            holeSpacerPx = dp(28),
             collapsedHeightPx = dp(30),
             belowCutoutTopPx = dp(50)
         )
@@ -554,10 +585,10 @@ class DynamicIslandOverlayManager(
         val holeW = if (hasPath) pathBounds.width() else dp(18).toFloat()
         val holeH = if (hasPath) pathBounds.height() else dp(18).toFloat()
 
-        val collapsedH = (holeH + dp(12)).roundToInt().coerceIn(dp(28), dp(36))
+        val collapsedH = (holeH + dp(13)).roundToInt().coerceIn(dp(28), dp(34))
         val topAligned = (holeCenterY - collapsedH / 2f).roundToInt().coerceAtLeast(dp(4))
         val offsetFromCenterX = (holeCenterX - screenWidth / 2f).roundToInt()
-        val holeSpacer = (holeW + dp(14)).roundToInt().coerceIn(dp(28), dp(48))
+        val holeSpacer = (holeW + dp(12)).roundToInt().coerceIn(dp(26), dp(38))
         val cutoutBottom = rectTop?.bottom?.takeIf { it > 0 } ?: dp(48)
         val belowCutoutTop = (cutoutBottom + dp(2)).coerceAtLeast(dp(40))
 
@@ -630,9 +661,15 @@ class DynamicIslandOverlayManager(
             }
         }
 
+        collapsedLeftWing = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
         collapsedArtView = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
-                marginEnd = dp(6)
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                marginEnd = dp(4)
             }
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
@@ -648,24 +685,32 @@ class DynamicIslandOverlayManager(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            maxWidth = dp(86)
-            textSize = 11f
+            textSize = 10f
             typeface = Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
 
+        collapsedLeftWing.addView(collapsedArtView)
+        collapsedLeftWing.addView(collapsedLeftText)
+
         collapsedHoleSpacer = Space(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(20))
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(20))
             visibility = View.GONE
         }
 
         collapsedDividerDot = TextView(context).apply {
             text = " • "
-            textSize = 11f
+            textSize = 10f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#525260"))
+        }
+
+        collapsedRightWing = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
         collapsedRightText = TextView(context).apply {
@@ -673,19 +718,19 @@ class DynamicIslandOverlayManager(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            maxWidth = dp(80)
-            textSize = 11f
+            textSize = 10f
             typeface = Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
 
-        collapsedRow.addView(collapsedArtView)
-        collapsedRow.addView(collapsedLeftText)
+        collapsedRightWing.addView(collapsedRightText)
+
+        collapsedRow.addView(collapsedLeftWing)
         collapsedRow.addView(collapsedHoleSpacer)
         collapsedRow.addView(collapsedDividerDot)
-        collapsedRow.addView(collapsedRightText)
+        collapsedRow.addView(collapsedRightWing)
 
         // 2) Notification Peek Box
         peekBox = LinearLayout(context).apply {

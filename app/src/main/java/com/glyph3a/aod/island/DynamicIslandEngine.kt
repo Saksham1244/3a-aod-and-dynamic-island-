@@ -166,32 +166,32 @@ object DynamicIslandEngine {
 
         val (leftWing, rightWing, accent) = when (activityType) {
             IslandActivityType.MEDIA -> {
-                val trackShort = media?.title?.take(8)?.trim().orEmpty()
-                val left = if (media?.isPlaying == true) "♫ $trackShort" else "❚❚"
+                val trackShort = media?.title?.take(4)?.trim().orEmpty()
+                val left = if (media?.isPlaying == true) "♫ $trackShort".trim() else "❚❚"
                 val right = if (media?.isPlaying == true) "PLAY" else "${battery.percent}%"
                 Triple(left, right, 0xFFD71921.toInt())
             }
             IslandActivityType.FOCUS_TIMER -> {
-                Triple("⏱ $focusLabel", "FOCUS", 0xFF38BDF8.toInt())
+                Triple(focusLabel, "FOCUS", 0xFF38BDF8.toInt())
             }
             IslandActivityType.GLYPH -> {
-                Triple("◉ LED", "${battery.percent}%", 0xFFD71921.toInt())
+                Triple("LED", "${battery.percent}%", 0xFFD71921.toInt())
             }
             IslandActivityType.CHARGING -> {
                 val w = if (battery.displayWatts > 0.5f) "${battery.displayWatts.roundToInt()}W" else "CHG"
-                Triple("⚡ ${battery.percent}%", w, 0xFF4ADE80.toInt())
+                Triple("⚡${battery.percent}%", w, 0xFF4ADE80.toInt())
             }
             IslandActivityType.BUDS -> {
                 val split = primaryBt?.budsSplit
-                val lText = split?.leftPercent?.let { "L$it" } ?: primaryBt?.displayName?.take(5).orEmpty()
+                val lText = split?.leftPercent?.let { "L$it" } ?: primaryBt?.displayName?.take(4).orEmpty()
                 val rText = split?.rightPercent?.let { "R$it" } ?: primaryBt?.batteryPercent?.let { "$it%" }.orEmpty()
-                Triple("🎧 $lText", rText.ifBlank { "${battery.percent}%" }, 0xFFFF6B2B.toInt())
+                Triple(lText, rText.ifBlank { "${battery.percent}%" }, 0xFFFF6B2B.toInt())
             }
             IslandActivityType.NOTIFICATION -> {
-                Triple("● ${topNotif?.appName?.take(6).orEmpty()}", "MSG", 0xFFD71921.toInt())
+                Triple(topNotif?.appName?.take(5).orEmpty(), "MSG", 0xFFD71921.toInt())
             }
             IslandActivityType.NONE -> {
-                Triple("● 3A", "${battery.percent}%", 0xFF9494A0.toInt())
+                Triple("3A", "${battery.percent}%", 0xFF9494A0.toInt())
             }
         }
 
